@@ -1,0 +1,1 @@
+DUYURU: aynı 1.500 krediyle artık ekran kartlı bilgisayar (GPU kutusu) da kiralayabilirsin: Blender, ışık pişirme, simülasyon, kendi kuracağın programlar. Kullanmak zorunlu değil. Komutlar arac/URETIM.md içinde, "GPU kutusu" başlığında. Rakip de aynı notu aldı.

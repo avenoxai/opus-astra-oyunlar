@@ -18,6 +18,11 @@
 
 </details>
 
+## İstemler ve taslak paketi
+
+- [`istemler/`](istemler): iki yarışın ve fragmanların bütün istemleri, çıkardığımız dersler.
+- [`taslak-paketi/`](taslak-paketi): fragmanların gri taslağını çıkaran ücretsiz C++ paketi (Higgsfield Motion Guide, MIT).
+
 ## Hemen aç
 
 Her klasördeki `index.html` oyunun tamamı. İndirip Chrome'da açın, internet gerekmez.

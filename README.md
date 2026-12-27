@@ -1,6 +1,6 @@
 # Opus 5.6 ve Astra 6.3: beş tarayıcı oyunu
 
-İki yapay zeka modeline aynı istemi verdim, aynı anda başlattım, aynı süreyi tanıdım. Bu depoda çıkan oyunların kodu var. Yarışın tamamı ve oyunları oynayışım YouTube'daki [Avenox](https://x.com/Avenoxai) videosunda.
+İki yapay zeka modeline aynı istemi verdim, aynı anda başlattım, aynı süreyi tanıdım. Bu depoda çıkan oyunların kodu var. Yarışın tamamı ve oyunları oynayışım Avenox YouTube kanalındaki videoda.
 
 | | Oyun | Süre | Oyna | Kod |
 |---|---|---|---|---|

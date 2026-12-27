@@ -1,0 +1,12 @@
+{
+  "name": "dem",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node kaynak/derle.mjs",
+    "denetle": "node kaynak/derle.mjs --denetle && node deneme/dogrula.mjs oyun",
+    "test": "node deneme/sina.mjs"
+  },
+  "dependencies": {"three": "0.179.1"},
+  "devDependencies": {"esbuild": "0.25.9"}
+}

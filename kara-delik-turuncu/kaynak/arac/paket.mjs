@@ -1,0 +1,163 @@
+// PAKETLEYİCİ. Eşya listesini AO + kırık + LOD ile tek ikili dosyaya yazar.
+//
+//   Komut: node kaynak/arac/paket.mjs kaynak/esya/masa/index.mjs [başka modüller...] --cikti kaynak/veri/masa.bin
+//     modül: `export function uretHepsi()` -> [Esya] ya da {ad: Esya}  ya da  `export function uret()` -> Esya | [Esya]
+//   Kod:   await paketle(esyalar, 'cikti.bin') ; tek eşya: isleEsya(esya) ; dosya: paketYaz([sonuç...]) -> Buffer. Kümeler için kaynak/oyun/paketle.mjs kullanılır.
+//   Esya = { ad, parcalar:[Parca], kutle, carpisma:[...], butce? (LOD0 dış üçgen hedefi), yer?, aoYok?, enKirik?, ...JSON olabilen her alan başlığa aynen geçer }
+//
+// AÇILMIŞ KÖŞE (44 bayt, küçük uçlu)       yer(location) GLSL        anlam
+//    0  Uint16x4 norm                       0 vec4 aKonum            xyz: kutu.min + xyz*(kutu.max-kutu.min) ; w: 1 = iç kapak köşesi
+//    8  Int16x4  norm                       1 vec4 aNormal           xyz: normal ; w: ışıma gücü, isima = w*w*64 * renk
+//   16  Float32x2                           2 vec2 aUv               metre
+//   24  Uint8x4  (norm değil, 0..255)       3 vec4 aMalz             malzeme no, puruz*127, metal*127 (çarpan, 127=1), tür no
+//   28  Uint8x4  norm                       4 vec4 aRenk             rgb: karekök kodlu doğrusal renk ; a: AO
+//   32  Uint16x4 norm                       5 vec4 aMerkez           xyz: kırık merkezi (kutuya göre) ; w: kırık rastgelesi 1
+//   40  Uint8x4  norm                       6 vec4 aEksen            xyz*2-1: kırığın uzun ekseni ; w: kırık rastgelesi 2
+//   (location 7 örnek kimliğine ayrılmıştır)
+//
+// LOD'lar: 0 tam; 1 (~%25) çoğunlukla LOD0'ın köşelerini ve kırıklarını paylaşır; 2 (~%5) birleştirilmiş kaba ağ, birkaç kapaksız kırık; 3 yalnız gölge silueti (opak, birkaç yüz üçgen).
+//   lod.hata: o LOD'un metre cinsinden sapması (ekranda/gölgede bir noktadan küçük kalan en kaba LOD seçilir).
+// DİZİN sırası, LOD başına: [opak dış][opak kapak][saydam dış][saydam kapak]. lod.kati / lod.cam = {bas, say, disSay} : bütünken disSay, kırıkken say kadar çiz.
+// DOSYA: 'KDP2' + u32 akış sayısı + u32 boylar + her biri deflate-raw: [json][meshopt dizinleri][satır tablosu][15 köşe düzlemi]. Düzlemler: ikiz bayrağı, ikiz(3), konum(2), uv(3), normal(2), satır(2), ao, renk. Çözücü: cekirdek/paketAc.js koseCoz.
+//   Kırık merkezi/ekseni/rastgelesi, malzeme ve düz renk köşede değil satır tablosunda (24 bayt) durur.
+import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { pathToFileURL, fileURLToPath } from 'node:url';
+import { MeshoptEncoder as ME } from 'meshoptimizer/encoder'; import { MeshoptDecoder as MD } from 'meshoptimizer/decoder'; import { MeshoptSimplifier as MS } from 'meshoptimizer/simplifier';
+import { MALZEME_NO, TUR_NO } from '../doku/liste.js'; import { zar } from '../cekirdek/mat.js'; import { kir, denetle, hazirla, bolEk, kirikOzet, Kaynak, VARSAYILAN } from './kir.mjs'; import { aoPisir } from './ao.mjs'; import { kutuOlc } from '../esya/yapi.mjs';
+await ME.ready; await MS.ready; await MD.ready;
+export const ADIM = 44;
+export const BICIM = [
+  { ad: 'aKonum', konum: 0, boyut: 4, tip: 'UNSIGNED_SHORT', normalize: true, ofset: 0 }, { ad: 'aNormal', konum: 1, boyut: 4, tip: 'SHORT', normalize: true, ofset: 8 }, { ad: 'aUv', konum: 2, boyut: 2, tip: 'FLOAT', normalize: false, ofset: 16 },
+  { ad: 'aMalz', konum: 3, boyut: 4, tip: 'UNSIGNED_BYTE', normalize: false, ofset: 24 }, { ad: 'aRenk', konum: 4, boyut: 4, tip: 'UNSIGNED_BYTE', normalize: true, ofset: 28 }, { ad: 'aMerkez', konum: 5, boyut: 4, tip: 'UNSIGNED_SHORT', normalize: true, ofset: 32 }, { ad: 'aEksen', konum: 6, boyut: 4, tip: 'UNSIGNED_BYTE', normalize: true, ofset: 40 },
+];
+const metinOz = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const sin = (x, a, b) => Math.max(a, Math.min(b, x)), yari = (x) => sin(Math.round(x * 65535), 0, 65535), bay = (x) => sin(Math.round(x), 0, 255), isg = (x) => x < 0 ? -1 : 1;
+const saydam = (p) => p.tur === 'cam' || p.tur === 'sivi', esnekMi = (p) => p.tur === 'celik' || p.tur === 'kumas', topla = (L) => L.reduce((a, b) => a + b, 0);
+
+// --- sadeleştirme -------------------------------------------------------------------
+// Ağı bir kez hazırlar; sadele(H metre) aynı mutlak hatayla her parçada çağrılır: ayrıntı bütçesi parçalar arasında kendiliğinden paylaşılır.
+function sadeKur(X0, D, L, { normal, uv, ao, renkK }, kare = 0) {
+  const n = X0.length / 3, X = Float32Array.from(X0, x => x / L), C = kare ? 10 : 9, A = new Float32Array(n * C); // kare: uzun kenarı cezalandıran ek kanal (esneyen malzemede köşe kalsın)
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { A[i * C + k] = normal[i * 3 + k]; A[i * C + 6 + k] = renkK ? renkK[i * 3 + k] : 1; } A[i * C + 3] = uv[i * 2] / L; A[i * C + 4] = uv[i * 2 + 1] / L; A[i * C + 5] = ao ? ao[i] : 1; if (kare) A[i * C + 9] = X[i * 3] ** 2 + X[i * 3 + 1] ** 2 + X[i * 3 + 2] ** 2; }
+  return (H, w, bayrak = [], enOran = 0.06, hedef = 0) => { const h = Math.min(H / L, enOran), ag = kare ? [...w, 4 * h * (L / kare) ** 2] : w; const [d, e] = MS.simplifyWithAttributes(D, X, 3, A, C, ag, null, hedef, h, ['ErrorAbsolute', ...bayrak]); return { d, e: e * L }; };
+}
+const W0 = [0.26, 0.26, 0.26, 0.35, 0.35, 0.05, 0.04, 0.04, 0.04], W1 = [0.16, 0.16, 0.16, 0.08, 0.08, 0.03, 0.05, 0.05, 0.05], W2 = [0.06, 0.06, 0.06, 0.02, 0.02, 0.02, 0.22, 0.22, 0.22];
+// say(H) azalan; hedefi aşmayan en küçük H (logaritmik arama); hedef erişilmezse en kabanın biraz üstünde durur
+function ara(say, hedef, lo, hi, n = 7) { hedef = Math.max(hedef, say(hi) * 1.15); if (say(lo) <= hedef) return lo; for (let i = 0; i < n; i++) { const m = Math.sqrt(lo * hi); if (say(m) <= hedef) hi = m; else lo = m; } return hi; }
+
+// Uzak LOD: aynı malzemeli parçalar tek ağda birleşir (renk köşeye taşınır)
+function birlestir(P) { // adet: gruptaki parça sayısı
+  const G = new Map(); for (const p of P) { const an = [p.malzeme, p.tur, Math.round((p.puruz ?? 1) * 3), Math.round((p.metal ?? 1) * 2), p.isik ? p.isik.join() : ''].join('|'); const g = G.get(an); if (g) g.push(p); else G.set(an, [p]); }
+  return [...G.values()].map(L => { const n = topla(L.map(p => p.konum.length / 3)), o = { ...L[0], kir: false, kati: false, renk: [1, 1, 1], konum: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2), ao: new Float32Array(n), renkK: new Float32Array(n * 3) }, D = []; let v = 0, enL = 0, eb = null;
+    for (const p of L) { const m = p.konum.length / 3; o.konum.set(p.konum, v * 3); o.normal.set(p.normal, v * 3); o.uv.set(p.uv, v * 2); o.ao.set(p.ao, v); for (let i = 0; i < m; i++) for (let k = 0; k < 3; k++) o.renkK[(v + i) * 3 + k] = Math.min(1, (p.renk || [1, 1, 1])[k] * (p.renkK ? p.renkK[i * 3 + k] : 1)); for (const i of p.dizin) D.push(i + v); v += m; if (p.konum.length > enL) { enL = p.konum.length; eb = p; } }
+    o.adet = L.length; o.damar = eb.damar; if (o.isik) { o.renk = L[0].renk; o.renkK = undefined; } o.dizin = Uint32Array.from(D); return o; });
+}
+// Yaprak seyreltme: ağaç ve çiçekte ayrı ayrı yapraklar sadeleşmez; bir bölümü kalır, kalanlar aynı örtüyü verecek kadar büyür.
+function bilesen(h) { const u = Int32Array.from({ length: h.nId }, (_, i) => i), b = (a) => { while (u[a] !== a) a = u[a] = u[u[a]]; return a; }; for (let t = 0; t < h.D.length; t += 3) { const a = b(h.id[h.D[t]]); u[b(h.id[h.D[t + 1]])] = a; u[b(h.id[h.D[t + 2]])] = a; } const s = new Set(); for (const i of h.D) s.add(b(h.id[i])); return { b, say: s.size }; }
+function seyrelt(p, h, bul, oran, z) {
+  const M = new Map(), kat = Math.min(2.5, 1 / Math.sqrt(oran)), konum = Float32Array.from(p.konum), D = [], yap = new Uint8Array(konum.length / 3); for (const i of p.dizin) { const c = bul(h.id[i]); let m = M.get(c); if (!m) M.set(c, m = { n: 0, k: [0, 0, 0], al: z() < oran }); m.n++; for (let k = 0; k < 3; k++) m.k[k] += p.konum[i * 3 + k]; }
+  if (![...M.values()].some(m => m.al)) for (const m of M.values()) { m.al = true; break; }
+  for (let t = 0; t < p.dizin.length; t++) { const i = p.dizin[t], m = M.get(bul(h.id[i])); if (!m.al) continue; D.push(i); if (!yap[i]) { yap[i] = 1; for (let k = 0; k < 3; k++) konum[i * 3 + k] = m.k[k] / m.n + (p.konum[i * 3 + k] - m.k[k] / m.n) * kat; } } return { ...p, konum, dizin: Uint32Array.from(D) };
+}
+// Kesmeden, üçgenleri en yakın çekirdeğe vererek kaba kırık. Yüzüne ters düşen köşe normali yüz normaliyle değişir (köşeli cisim uzakta da köşeli görünsün).
+function kabaKir(p, z, adet, duz = true) {
+  const K = p.konum, D = p.dizin, T = D.length / 3, ob = (t, k) => (K[D[t * 3] * 3 + k] + K[D[t * 3 + 1] * 3 + k] + K[D[t * 3 + 2] * 3 + k]) / 3, C = Array.from({ length: Math.min(adet, T) }, () => { const t = Math.floor(z() * T); return [ob(t, 0), ob(t, 1), ob(t, 2)]; }), y = new Map(), F = [], N = [], NN = [], E = new Uint32Array(D.length), no = new Map(), nr = p.normal;
+  for (let t = 0; t < T; t++) { let e = 0, m = 1e30; const q = [ob(t, 0), ob(t, 1), ob(t, 2)]; C.forEach((c, i) => { const d = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2; if (d < m) { m = d; e = i; } }); if (!no.has(e)) no.set(e, no.size); e = no.get(e);
+    const [a, b, c] = [D[t * 3] * 3, D[t * 3 + 1] * 3, D[t * 3 + 2] * 3], u = [0, 1, 2].map(k => K[b + k] - K[a + k]), w = [0, 1, 2].map(k => K[c + k] - K[a + k]); let f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const fl = Math.hypot(...f) || 1, yn = f[0] * (nr[a] + nr[b] + nr[c]) + f[1] * (nr[a + 1] + nr[b + 1] + nr[c + 1]) + f[2] * (nr[a + 2] + nr[b + 2] + nr[c + 2]) < 0 ? -1 : 1; f = f.map(x => x / fl * yn);
+    for (let k = 0; k < 3; k++) { const i = D[t * 3 + k], uy = duz && f[0] * nr[i * 3] + f[1] * nr[i * 3 + 1] + f[2] * nr[i * 3 + 2] < 0.8, an = i * 64 + e + (uy ? '|' + f.map(x => Math.round(x * 40)).join() : ''); let v = y.get(an); if (v === undefined) { v = F.length; y.set(an, v); F.push(i); N.push(e); if (uy) NN.push(...f); else NN.push(nr[i * 3], nr[i * 3 + 1], nr[i * 3 + 2]); } E[t * 3 + k] = v; } }
+  const al = (A, k) => { const o = new Float32Array(F.length * k); F.forEach((i, j) => { for (let c = 0; c < k; c++) o[j * k + c] = A[i * k + c]; }); return o; };
+  const r = { konum: al(K, 3), normal: Float32Array.from(NN), uv: al(p.uv, 2), ao: al(p.ao, 1), renkK: p.renkK ? al(p.renkK, 3) : new Float32Array(F.length * 3).fill(1), ic: new Uint8Array(F.length), parcaNo: Uint32Array.from(N), dizin: E, disSay: E.length, kapali: false }; const dm = p.damar || [1, 0, 0], l = Math.hypot(...dm) || 1; return kirikOzet(r, z, p, dm.map(x => x / l));
+}
+
+export function isleEsya(e0, { rapor = null } = {}) {
+  const ilk = topla(e0.parcalar.map(p => p.dizin.length / 3)); const e = e0.aoYok ? { ...e0, parcalar: e0.parcalar.map(p => ({ ...p, ao: new Float32Array(p.konum.length / 3).fill(1) })) } : aoPisir(e0);
+  const kt = kutuOlc(e.parcalar), mn = kt.min, mx = kt.max.map((x, i) => Math.max(x, mn[i] + 1e-6)), en = mx.map((x, i) => x - mn[i]), boy = Math.hypot(...kt.en), z = zar(metinOz(e.ad)), uyari = [], den = [], zaman = performance.now();
+  const B = e.butce || sin(ilk, 60, 12000), parlak = e.parcalar.some(p => ['celik', 'cam', 'seramik'].includes(p.tur)), norm = parlak ? 10 : 9, Q = (1 << norm) - 1, uvA = boy > 1.2 ? 1 / 4096 : boy > 0.4 ? 1 / 8192 : 1 / 16384;
+  const konA = en.map(x => 2 ** sin(Math.floor(Math.log2(Math.max(4e-5, boy / 14000) / (x / 65535))), 0, 9)), kon = (x, c) => Math.round(yari(x) / konA[c]); let isikli = null, ORT = null;
+  // --- köşe havuzu: 12 tam sayı (x y z u v nx ny satır ao r g b), eşitleri tek
+  let kap = 1 << 15, V = new Int32Array(kap * 12), nV = 0, kova = new Int32Array(1 << 17).fill(-1), zin = new Int32Array(kap); const satir = [], satirNo = new Map(), g12 = new Int32Array(12);
+  const kose = () => { let h = 0; for (let i = 0; i < 12; i++) h = Math.imul(h ^ g12[i], 0x9E3779B1) ^ (h >>> 15); h = (h ^ (h >>> 13)) & (kova.length - 1); for (let v = kova[h]; v >= 0; v = zin[v]) { let i = 0; while (i < 12 && V[v * 12 + i] === g12[i]) i++; if (i === 12) return v; } if (nV === kap) { kap *= 2; const a = new Int32Array(kap * 12); a.set(V); V = a; const b = new Int32Array(kap); b.set(zin); zin = b; } V.set(g12, nV * 12); zin[nV] = kova[h]; kova[h] = nV; return nV++; };
+  const kaydet = (r, p) => { // r'nin kullanılan köşelerini havuza yazar: r.y[i] = havuz no
+    const no = MALZEME_NO[p.malzeme] ?? (uyari.push('malzeme yok: ' + p.malzeme), 0), ino = MALZEME_NO[r.icMalzeme] ?? no, tur = TUR_NO[p.tur] ?? 2; let renk = p.renk || [1, 1, 1], guc = 0; if (p.isik) { const m = Math.max(...p.isik); if (m > 0) { guc = Math.sqrt(Math.min(1, m / 64)); renk = p.isik.map(x => x / m); isikli = isikli && Math.max(...isikli) > m ? isikli : [...p.isik]; } }
+    if (Math.max(...renk) > 1.001) uyari.push('renk>1 kırpıldı: ' + p.malzeme); const kk = (c) => bay(Math.sqrt(sin(c, 0, 1)) * 255), rd = renk.map(kk), ri = (r.icRenk || renk).map(kk), kendi = !!p.renkK, sat = new Map(), y = r.y = r.y || new Int32Array(r.parcaNo.length).fill(-1);
+    const satirAl = (f, ic) => { const an = f * 2 + ic; let s = sat.get(an); if (s !== undefined) return s; const k = ORT && p.tur === 'celik' ? { ...r.kiriklar[f], merkez: ORT.m, eksen: ORT.e } : r.kiriklar[f], T = new DataView(new ArrayBuffer(24)), b = new Uint8Array(T.buffer); T.setUint16(0, ic ? 65535 : 0, true); T.setInt16(2, ic ? 0 : Math.round(guc * 32767), true); b[4] = ic ? ino : no; b[5] = ic && ino !== no ? 127 : bay((p.puruz ?? 1) * 127); b[6] = ic && ino !== no ? 127 : bay((p.metal ?? 1) * 127); b[7] = tur; for (let c = 0; c < 3; c++) { T.setUint16(8 + c * 2, yari((k.merkez[c] - mn[c]) / en[c]), true); b[16 + c] = bay((k.eksen[c] * 0.5 + 0.5) * 255); b[20 + c] = ic ? ri[c] : kendi ? 0 : rd[c]; } T.setUint16(14, yari(k.rast[0]), true); b[19] = bay(k.rast[1] * 255); b[23] = kendi && !ic ? 1 : 0;
+      const m = Buffer.from(b).toString('latin1'); s = satirNo.get(m); if (s === undefined) { s = satir.length; satir.push(b); satirNo.set(m, s); } sat.set(an, s); return s; };
+    for (const i of r.dizin) { if (y[i] >= 0) continue; const ic = r.ic[i]; for (let c = 0; c < 3; c++) { g12[c] = kon((r.konum[i * 3 + c] - mn[c]) / en[c], c); g12[9 + c] = kendi && !ic ? kk(renk[c] * r.renkK[i * 3 + c]) : 0; } g12[3] = Math.round(r.uv[i * 2] / uvA); g12[4] = Math.round(r.uv[i * 2 + 1] / uvA);
+      let a = r.normal[i * 3], b = r.normal[i * 3 + 1], c = r.normal[i * 3 + 2]; const l = Math.abs(a) + Math.abs(b) + Math.abs(c) || 1; a /= l; b /= l; if (c < 0) { const x = a; a = (1 - Math.abs(b)) * isg(a); b = (1 - Math.abs(x)) * isg(b); } g12[5] = Math.round(a * Q) | 0; g12[6] = Math.round(b * Q) | 0; g12[7] = satirAl(r.parcaNo[i], ic ? 1 : 0); g12[8] = bay(r.ao[i] * 255); y[i] = kose(); }
+  };
+  const tum = [], lodlar = [], G = () => ({ kati: [[], []], cam: [[], []] }), ekle = (L, r, D, bas = 0, son = D.length) => { for (let t = bas; t < son; t += 3) { const a = r.y[D[t]], b = r.y[D[t + 1]], c = r.y[D[t + 2]]; if (a !== b && b !== c && a !== c) L.push(a, b, c); } };
+  const bitir = (g, parca, hata) => { const b0 = tum.length, S = {}; for (const ad of ['kati', 'cam']) { const bas = tum.length; let dis = 0; g[ad].forEach((D, q) => { if (!D.length) return; const I = Uint32Array.from(D), kul = [...new Set(D)], ter = new Map(kul.map((v, i) => [v, i])), Y = I.map(v => ter.get(v)), [rm] = ME.reorderMesh(Y, true, true), geri = new Uint32Array(kul.length); kul.forEach((v, i) => { if (rm[i] !== 0xffffffff) geri[rm[i]] = v; }); for (const x of Y) tum.push(geri[x]); if (!q) dis = D.length; }); S[ad] = { bas, disSay: dis, say: tum.length - bas }; } lodlar.push({ bas: b0, say: tum.length - b0, disSay: S.cam.say && S.kati.say ? null : S.kati.disSay + S.cam.disSay, parca, hata: +Math.max(hata, 1e-6).toPrecision(3), ...S }); };
+
+  // --- LOD0 ---
+  const P = e.parcalar.map(p => { const h = hazirla(p); return { p, h, L: h.L, sade: sadeKur(h.K, h.D, h.L, p) }; }), esnekVar = P.some(q => esnekMi(q.p)), kirVar = P.some(q => !esnekMi(q.p) && q.p.kir !== false), pay = B * (esnekVar ? 0.74 : kirVar ? 0.85 : 0.97);
+  const yap = P.filter(q => q.p.tur === 'yaprak'); for (const q of yap) q.bil = bilesen(q.h); const yapN = topla(yap.map(q => q.bil.say)), yapVar = yapN >= 200, kart = yapVar && topla(yap.map(q => q.h.D.length / 3)) / yapN < 7; // kart yaprak sadeleşmez, bütçeyi aşarsa seyrelir
+  if (kart) { const n = topla(yap.map(q => q.h.D.length / 3)), o = Math.min(1, Math.max(0.35, pay * 0.7 / n)); for (const q of yap) { if (o < 1) { q.p = seyrelt(q.p, q.h, q.bil.b, o, z); q.h = hazirla(q.p); q.bil = bilesen(q.h); } q.sade = () => ({ d: q.h.D, e: 0 }); } }
+  const sadeS = (q, H) => q.sade(Math.max(H, 3e-4 * q.L), W0); const H0 = ara(H => topla(P.map(q => sadeS(q, H).d.length / 3)), pay, 2e-5 * boy, 0.03 * boy); let hata0 = 0;
+  for (const q of P) { const s = sadeS(q, H0); hata0 = Math.max(hata0, s.e); q.s = s.d.length < 12 ? q.p : { ...q.p, dizin: s.d }; q.s2 = q.s; }
+  if (yapVar) for (const q of yap) { q.p1 = seyrelt(q.s, q.h, q.bil.b, 0.4, z); q.s2 = seyrelt(q.s, q.h, q.bil.b, yapN > 1000 ? 0.17 : 0.22, z); }
+  // Çeliği ağır basan eşya (taşıt, semaver, direk) tek gövde gibi uzar: bütün çelik parçalar aynı ekseni paylaşır, sac sac ayrılmaz ve ayrıca kırılmaz
+  const cel = P.filter(q => q.p.tur === 'celik'), ortak = topla(cel.map(q => q.h.alan)) > 0.3 * topla(P.map(q => q.h.alan)) ? (() => { const a = [0, 1, 2].map(k => Math.min(...cel.map(q => q.h.mn[k]))), b = [0, 1, 2].map(k => Math.max(...cel.map(q => q.h.mx[k]))), u = b.map((x, k) => x - a[k]), k = u.indexOf(Math.max(...u)); return { m: a.map((x, i) => (x + b[i]) / 2), e: [0, 1, 2].map(i => +(i === k)) }; })() : null; ORT = ortak;
+  // eşya başına kırık bütçesi: ufak parçalar az, toplam en çok ~360
+  const hamOran = (pb) => Math.min(1, pb / boy / 0.28), tKirik = topla(P.map(({ p, L }) => p.kir === false ? 1 : Math.max(1, (p.kir?.adet ?? VARSAYILAN[p.tur]?.adet ?? 12) * hamOran(L)))), kis = Math.min(1, (e.enKirik || 360) / tKirik);
+  const aEsnek = topla(P.map(q => esnekMi(q.p) ? q.h.alan : 0)) || 1, nEsnek = Math.min(6000, B * 0.36), eEsnek = Math.sqrt(aEsnek / nEsnek * 2.3), aTop = topla(P.map(q => q.h.alan)) || 1;
+  for (const q of P) {
+    const { p: p0, L } = q, v = VARSAYILAN[p0.tur] || VARSAYILAN.tas, k = p0.kir === false ? { adet: 1 } : { ...v, ...p0.kir }, adet = ortak && p0.tur === 'celik' ? 1 : Math.max(1, Math.round(k.adet * hamOran(L) * kis)), kume = Math.max(1, Math.min(k.kume || 1, Math.round(110 / adet))), p = adet > 1 && (p0.tur === 'tas' || p0.tur === 'toprak') ? p0 : q.s; // taş: eğri kesik sık ağ ister, kir sonra inceltir
+   
+    let pk = p; q.esnek = esnekMi(p); if (q.esnek) { const enC = Math.max(p.dizin.length / 3 * 1.15 + 16, nEsnek * 1.5 * q.h.alan / aEsnek); let bk = Math.max(L * 0.05, eEsnek); for (let i = 0; i < 6; i++, bk *= 1.5) { const y = bolEk(p, bk); if (y.dizin.length / 3 <= enC) { pk = y; break; } } pk = { ...pk, bolundu: true }; } // uzayan malzemeye köşe
+    const r = q.r = kir(pk, z, { adet, kume: q.esnek ? 1 : kume, ...(q.esnek ? { puruz: 0 } : null), bol: 0, enBol: Math.max(24, 1.1 * B * q.h.alan / aTop), disHata: Math.min(0.03, H0 / L) }); if (p.kati !== false && !r.kapali) uyari.push(`${p.malzeme}/${p.tur}: katı ama ağ kapalı değil (${r.acikKenar} açık kenar), kapaksız`); if (rapor) den.push(denetle(p, r));
+  }
+  // kesiklerin bıraktığı fazlalık: esneyende uzun kenar cezalı, kırılanda düz sadeleştirme; bütçe tutana dek hata büyür
+  const incelt = (q, H) => { const r = q.r, F = r.parcaNo; if (r.kiriklar.length < 2 && !q.esnek) return; const d = sadeKur(r.konum, r.dizin.slice(0, r.disSay), q.L, r, q.esnek ? eEsnek * 1.6 : 0)(H, W0).d, D = []; for (let t = 0; t < d.length; t += 3) if (F[d[t]] === F[d[t + 1]] && F[d[t]] === F[d[t + 2]]) D.push(d[t], d[t + 1], d[t + 2]); const E = new Uint32Array(D.length + r.dizin.length - r.disSay); E.set(D); E.set(r.dizin.subarray(r.disSay), D.length); r.dizin = E; r.disSay = D.length; };
+  let H = H0; for (const q of P) if (q.esnek) incelt(q, H0); for (let i = 0; i < 5 && H * 1.5 < Math.max(0.0035 * boy, H0 * 1.6) && topla(P.map(q => q.r.disSay / 3)) > B * 1.1; i++) { H *= 1.5; for (const q of P) incelt(q, H); }
+  const g0 = G(); for (const q of P) { kaydet(q.r, q.p); const g = g0[saydam(q.p) ? 'cam' : 'kati']; ekle(g[0], q.r, q.r.dizin, 0, q.r.disSay); ekle(g[1], q.r, q.r.dizin, q.r.disSay); } const T0 = (g0.kati[0].length + g0.cam[0].length) / 3, nParca = topla(P.map(q => q.r.kiriklar.length)); bitir(g0, nParca, Math.max(hata0, H === H0 ? 0 : H));
+
+  // --- LOD1: LOD0'ın köşeleri, daha az üçgen. Kırık dikişleri kilitlediği için inceltilemeyen parça bütün ağdan, kaba kırıkla kurulur ---
+  const B1 = Math.max(150, T0 * 0.25), hi1 = Math.max(H0 * 2, 0.008 * boy); for (const q of P) { const kare = q.esnek ? eEsnek * 3 : 0; if (q.p1) { q.kaba = true; q.sade1 = sadeKur(q.p1.konum, q.p1.dizin, q.L, q.p1); continue; } q.sade1 = sadeKur(q.r.konum, q.r.dizin.slice(0, q.r.disSay), q.L, q.r, kare); if (q.r.kiriklar.length > 1 && q.sade1(hi1, W1, ['Prune'], 0.14).d.length > 0.34 * q.r.disSay) { q.kaba = true; q.sade1 = sadeKur(q.h.K, q.h.D, q.L, q.p, kare); } } const s1 = (q, h) => /* desenli tabak, üst üste kağıt: katlar birbirine girmesin */ q.sade1(q.p.tur === 'seramik' || q.p.malzeme === 'gazete' ? h * 0.3 : h, W1, [...(q.p.tur === 'toprak' ? [] : ['Prune']), ...(q.r.kiriklar.length > 1 && !q.kaba ? [] : ['Permissive'])], 0.14), H1 = ara(h => topla(P.map(q => s1(q, h).d.length / 3)), B1, H0, hi1); let hata1 = 0, n1 = 0; const g1 = G();
+  for (const q of P) { const s = s1(q, H1); hata1 = Math.max(hata1, Math.min(s.e, H1)); const g = g1[saydam(q.p) ? 'cam' : 'kati'], F = q.r.parcaNo; if (q.kaba) { if (s.d.length < 6) continue; const p = { ...(q.p1 || q.p), dizin: s.d }, r = kabaKir(p, z, q.p1 && P.length < 60 ? 12 : Math.min(7, q.r.kiriklar.length)); kaydet(r, p); ekle(g[0], r, r.dizin); n1 += r.kiriklar.length; continue; } n1 += q.r.kiriklar.length; const D = []; for (let t = 0; t < s.d.length; t += 3) if (F[s.d[t]] === F[s.d[t + 1]] && F[s.d[t]] === F[s.d[t + 2]]) D.push(s.d[t], s.d[t + 1], s.d[t + 2]); ekle(g[0], q.r, D); if (D.length) ekle(g[1], q.r, q.r.dizin, q.r.disSay); } bitir(g1, n1, hata1);
+
+  // --- LOD2: malzemeye göre birleşik kaba ağ ---
+  const B2 = sin(T0 * 0.05, 90, 2400), S2 = birlestir(P.map(q => q.s2)).map(p => { const h = hazirla(p); return { p, h, L: h.L, sade: sadeKur(h.K, h.D, h.L, p) }; }), s2 = (q, h) => q.sade(q.p.tur === 'kumas' || q.p.malzeme === 'gazete' || q.p.malzeme === 'hasir' ? h * 0.13 : h, W2, /* ince katın altı üstüne çıkmasın */ ['Prune', 'Permissive'], 0.2), H2 = ara(h => topla(S2.map(q => s2(q, h).d.length / 3)), B2, H1, 0.022 * boy), a2 = topla(S2.map(q => q.h.alan)) || 1; let hata2 = H2; const g2 = G(); let n2 = 0;
+  const S2d = S2.map(q => s2(q, H2).d), t2 = topla(S2d.map(d => d.length / 3)); S2.forEach((q, i) => { let d = S2d[i]; const hak = Math.max(24, B2 * q.h.alan / a2) * (q.p.adet > 40 ? 2.6 : 1); /* meyve, çiçek yığını: dolu görünsün */ if (t2 > B2 * 2.4 && d.length / 3 > hak * (q.p.tur === 'kumas' ? 5 : 2.6)) { const X = Float32Array.from(q.h.K, x => x / q.L), [f, er] = MS.simplifySloppy(d, X, 3, null, Math.floor(hak) * 3, 0.06); if (f.length >= 12) { d = f; hata2 = Math.max(hata2, er * q.L); } } if (!d.length) return; const p = { ...q.p, dizin: d }, r = kabaKir(p, z, ortak && p.tur === 'celik' ? 1 : Math.max(1, Math.min(8, Math.round(d.length / 3 / 40)))); kaydet(r, p); ekle(g2[saydam(p) ? 'cam' : 'kati'][0], r, r.dizin); n2 += r.kiriklar.length; }); bitir(g2, n2, hata2);
+
+  // --- LOD3: gölge silueti ---
+  const g3 = G(), O = P.filter(q => !saydam(q.p)).map(q => ({ ...q.s2, renk: [0.5, 0.5, 0.5], renkK: undefined, isik: undefined, malzeme: q.p.malzeme, tur: 'tas', puruz: 1, metal: 1 })); let hata3 = hata2; const kendi2 = () => { const l = lodlar[2]; lodlar.push({ ...l, kati: { ...l.kati }, cam: { bas: l.cam.bas, disSay: 0, say: 0 } }); }; if (yapVar) kendi2(); else if (O.length) {
+    const ilkP = O[0], T = birlestir(O.map(p => ({ ...p, malzeme: ilkP.malzeme })))[0], W = new Kaynak(boy * 4e-5), id = Array.from({ length: T.konum.length / 3 }, (_, i) => W.ver(T.konum[i * 3], T.konum[i * 3 + 1], T.konum[i * 3 + 2])), D = []; for (let t = 0; t < T.dizin.length; t += 3) { const a = id[T.dizin[t]], b = id[T.dizin[t + 1]], c = id[T.dizin[t + 2]]; if (a !== b && b !== c && a !== c) D.push(a, b, c); }
+    const X = Float32Array.from(W.X, x => x / boy), I = Uint32Array.from(D), B3 = sin(T0 * 0.014, 80, 420); let d = I, er = 0; for (const h of [0.004, 0.008, 0.014, 0.022]) { [d, er] = MS.simplify(I, X, 3, Math.floor(B3) * 3, h, ['ErrorAbsolute', 'Prune']); if (d.length / 3 <= B3 * 1.3) break; } if (d.length / 3 > B3 * 2.2) { const [f, e2] = MS.simplifySloppy(d, X, 3, null, Math.floor(B3 * 1.4) * 3, 0.05); if (f.length > 30) { d = f; er = e2; } }
+    const nn = W.n, p = { ...ilkP, tur: 'tas', renk: [0.5, 0.5, 0.5], renkK: undefined, konum: Float32Array.from(W.X), normal: Float32Array.from({ length: nn * 3 }, (_, i) => i % 3 === 1 ? 1 : 0), uv: new Float32Array(nn * 2), ao: new Float32Array(nn).fill(1), dizin: d }, r = kabaKir(p, z, 1, false); kaydet(r, p); ekle(g3.kati[0], r, r.dizin); hata3 = Math.max(hata2, er * boy); } if (lodlar.length < 4) { if (g3.kati[0].length > 0.8 * g2.kati[0].length) kendi2(); else bitir(g3, 1, hata3); }
+
+  // --- akışlar ---
+  const yeni = new Int32Array(nV).fill(-1); let c = 0; const I = new Uint32Array(tum.length); for (let i = 0; i < tum.length; i++) { const v = tum[i]; if (yeni[v] < 0) yeni[v] = c++; I[i] = yeni[v]; } const K = new Int32Array(c * 12); for (let v = 0; v < nV; v++) if (yeni[v] >= 0) K.set(V.subarray(v * 12, v * 12 + 12), yeni[v] * 12);
+  const dk = ME.encodeIndexBuffer(new Uint8Array(I.buffer), I.length, 4), J = new Uint32Array(I.length); MD.decodeIndexBuffer(new Uint8Array(J.buffer), I.length, 4, dk); // çözücü üçgeni döndürebilir: gezinti çözülmüş dizinle
+  const D = kodla(K, c, J, Q, satir), { parcalar, lod, butce, ...oz } = e; delete oz.aoYok; void parcalar; void lod; void butce;
+  const bas = { ...oz, kutu: { min: mn, max: mx }, kose: c, dizin: I.length, satir: satir.length, konA, uvA, norm, lodlar, parcaSayisi: nParca, kutle: e.kutle ?? 1, carpisma: e.carpisma || [], isikli: !!isikli, isik: isikli, db: dk.length };
+  const s = { bas, dk: Buffer.from(dk), tablo: Buffer.concat(satir.map(b => Buffer.from(b))), D, uyari: [...new Set(uyari)], ilk, den, sure: performance.now() - zaman, B }; if (rapor) rapor(s); return s;
+}
+// koseCoz'un tersi (cekirdek/paketAc.js): aynı gezinti, aynı kestirim
+function kodla(K, n, I, Q, satir) {
+  const D = Array.from({ length: 15 }, () => []), zz = (x) => ((x << 1) ^ (x >> 31)) >>> 0, gor = new Uint8Array(n), kon = new Map(), seri = []; let ikS = 0, sonK = -1; const [bayr, i0, i1, i2, p0, p1, u0, u1, u2, n0, n1, s0, s1, a0, r0] = D;
+  for (let t = 0; t < I.length && seri.length < n; t += 3) for (let k = 0; k < 3; k++) {
+    const v = I[t + k]; if (gor[v]) continue; let a = I[t + (k + 1) % 3], b = I[t + (k + 2) % 3]; if (!gor[a]) a = -1; if (!gor[b]) b = -1; if (a < 0) { a = b; b = -1; } let c = -1;
+    if (b >= 0) for (let g = t - 3, m = Math.max(0, t - 48); g >= m; g -= 3) { const T = [I[g], I[g + 1], I[g + 2]]; if (T.includes(a) && T.includes(b)) { c = T.find(x => x !== a && x !== b); if (c === undefined) c = -1; else break; } }
+    if (a < 0) a = sonK; const o = v * 12, A = a * 12, Bb = b * 12, C = c * 12, an = K[o] + ',' + K[o + 1] + ',' + K[o + 2], L = kon.get(an); let f = 0, ik = 0;
+    if (L) { let en = 1e9; for (const s of L) { const w = seri[s] * 12, uv = K[w + 3] === K[o + 3] && K[w + 4] === K[o + 4] && K[w + 8] === K[o + 8], x = K[w + 5], y = K[w + 6], tx = x > 0 ? Math.abs(y) - Q : Q - Math.abs(y), ty = y > 0 ? Math.abs(x) - Q : Q - Math.abs(x), q = uv && x === K[o + 5] && y === K[o + 6] ? 2 : uv && tx === K[o + 5] && ty === K[o + 6] ? 3 : 1, ml = (q === 1 ? 1e8 : 0) + Math.abs(s - ikS); if (ml < en) { en = ml; f = q; ik = s; } } }
+    bayr.push(f); if (f) { const d = zz(ik - ikS); i0.push(d & 255); i1.push(d >> 8 & 255); i2.push(d >> 16 & 255); ikS = ik; } else for (let i = 0; i < 3; i++) { const kes = a < 0 ? 0 : b < 0 ? K[A + i] : c < 0 ? (K[A + i] + K[Bb + i]) >> 1 : K[A + i] + K[Bb + i] - K[C + i], d = zz((K[o + i] - kes) << 16 >> 16); p0.push(d & 255); p1.push(d >> 8 & 255); }
+    if (f < 2) { for (let i = 3; i < 5; i++) { const kes = a < 0 ? 0 : b < 0 ? K[A + i] : c < 0 ? (K[A + i] + K[Bb + i]) >> 1 : K[A + i] + K[Bb + i] - K[C + i], d = zz((K[o + i] - kes) << 8 >> 8); u0.push(d & 255); u1.push(d >> 8 & 255); u2.push(d >> 16 & 255); } for (let i = 5; i < 7; i++) { const kes = a < 0 ? 0 : b < 0 ? K[A + i] : (K[A + i] + K[Bb + i]) >> 1, d = zz(K[o + i] - kes); n0.push(d & 255); n1.push(d >> 8 & 255); } a0.push((K[o + 8] - (a < 0 ? 255 : b < 0 ? K[A + 8] : (K[A + 8] + K[Bb + 8]) >> 1)) & 255); }
+    { const d = zz(K[o + 7] - (a < 0 ? 0 : K[A + 7])); s0.push(d & 255); s1.push(d >> 8 & 255); } if (satir[K[o + 7]][23]) for (let i = 9; i < 12; i++) r0.push((K[o + i] - renk1(K, a, i, satir)) & 255);
+    gor[v] = 1; if (L) L.push(seri.length); else kon.set(an, [seri.length]); seri.push(v); sonK = v;
+  }
+  return D.map(x => Buffer.from(x));
+}
+const renk1 = (K, a, i, satir) => { if (a < 0) return 0; const s = satir[K[a * 12 + 7]]; return s[23] ? K[a * 12 + i] : s[11 + i]; }; // komşunun açılmış rengi
+
+// --- dosya ----------------------------------------------------------------------------
+export const sonucYaz = (f, s) => { const P = [s.dk, s.tablo, ...s.D], j = Buffer.from(JSON.stringify({ bas: s.bas, uyari: s.uyari, ilk: s.ilk, boylar: P.map(b => b.length) })), b = Buffer.alloc(4); b.writeUInt32LE(j.length); const g = f + '.' + process.pid; fs.writeFileSync(g, Buffer.concat([b, j, ...P])); fs.renameSync(g, f); };
+export const sonucOku = (f) => { const b = fs.readFileSync(f), n = b.readUInt32LE(0), j = JSON.parse(b.subarray(4, 4 + n)); let o = 4 + n; const [dk, tablo, ...D] = j.boylar.map(l => b.subarray(o, o += l)); return { ...j, dk, tablo, D }; };
+const sik = (b) => { let e = null; for (const strategy of [zlib.constants.Z_DEFAULT_STRATEGY, zlib.constants.Z_FILTERED, zlib.constants.Z_HUFFMAN_ONLY]) for (const memLevel of [8, 9]) { const s = zlib.deflateRawSync(b, { level: 9, memLevel, strategy }); if (!e || s.length < e.length) e = s; } return e; };
+export function paketYaz(S) {
+  const A = [Buffer.from(JSON.stringify({ surum: 2, adim: ADIM, bicim: BICIM, esyalar: S.map(s => s.bas) })), Buffer.concat(S.map(s => s.dk)), Buffer.concat(S.map(s => s.tablo)), ...S[0].D.map((_, i) => Buffer.concat(S.map(s => s.D[i])))].map(sik); const b = Buffer.alloc(8 + A.length * 4); b.write('KDP2'); b.writeUInt32LE(A.length, 4); A.forEach((x, i) => b.writeUInt32LE(x.length, 8 + i * 4)); const son = Buffer.concat([b, ...A]); son.akis = A.map(x => x.length); return son;
+}
+export const satirYaz = (s) => { const B = s.bas; return `${B.ad.padEnd(20)} özgün ${String(s.ilk).padStart(6)} -> LOD ${B.lodlar.map(l => (l.kati.disSay + l.cam.disSay) / 3 + '+' + (l.say - l.kati.disSay - l.cam.disSay) / 3 + 'k').join(' / ')}  hata mm ${B.lodlar.map(l => (l.hata * 1000).toPrecision(2)).join('/')}  kırık ${B.lodlar.map(l => l.parca).join('/')}  köşe ${B.kose}`; };
+export async function paketle(esyalar, cikti, { sessiz = false } = {}) { const S = esyalar.map(e => isleEsya(e, { rapor: () => { } })), son = paketYaz(S); fs.mkdirSync(path.dirname(cikti), { recursive: true }); fs.writeFileSync(cikti + '.gecici', son); fs.renameSync(cikti + '.gecici', cikti); if (!sessiz) { for (const s of S) { const h = s.den.reduce((m, d) => Math.max(m, d.hacimHata), 0), k = topla(s.den.map(d => d.acikParca + d.eksiHacim)); console.log(satirYaz(s) + `  hacim hatası %${(h * 100).toFixed(3)}  ${k ? 'KUSUR ' + k : 'sağlam'}${s.uyari.map(u => '\n   uyarı: ' + u).join('')}`); } console.log(`${cikti}: ${S.length} eşya, ${(son.length / 1024).toFixed(0)} KB`); } return S.map(s => s.bas); }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const a = process.argv.slice(2), mod = []; let cikti = 'kaynak/veri/paket.bin'; for (let i = 0; i < a.length; i++) { if (a[i] === '--cikti') cikti = a[++i]; else if (a[i][0] !== '-') mod.push(a[i]); else if (/isci/.test(a[i])) i++; }
+  const E = []; for (const m of mod) { const M = await import(pathToFileURL(path.resolve(m)).href), r = await (M.uretHepsi || M.uret)(); E.push(...(Array.isArray(r) ? r : r.parcalar ? [r] : Object.entries(r).map(([ad, e]) => ({ ...e, ad: e.ad || ad })))); } await paketle(E, cikti);
+}

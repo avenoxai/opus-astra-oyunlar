@@ -1,0 +1,4 @@
+// 200 litrelik saç varil: iki boğum, kıvrık ağız, tapalar
+import { Y, PI, boyaM, D, tasi, esya, silC } from './ortak.mjs';
+export function uret() { const r = .286, h = .88, b = (y) => [[r, y - .03], [r + .009, y - .012], [r + .011, y], [r + .009, y + .012], [r, y + .03]], M = { ...boyaM([.62, .62, .6]), malzeme: 'gemi_boya', puruz: .5, kir: { adet: 14 }, dilim: 36 };
+  return esya('varil', [Y.torna([[0, .012], [r - .014, .012], [r - .012, 0], [r + .006, 0], [r + .008, .008], [r, .02], ...b(.3), ...b(.59), [r, h - .02], [r + .008, h - .008], [r + .006, h], [r - .010, h], [r - .013, h - .016], [0, h - .016]], M), tasi(Y.silindir(.032, .03, .014, { ...D.dokum, dilim: 12 }), [.19, h - .017, 0]), tasi(Y.silindir(.02, .018, .012, { ...D.dokum, dilim: 10 }), [-.2, h - .017, .02])], 24, [silC([0, h / 2, 0], r + .006, h)], { tur: 'celik' }); }

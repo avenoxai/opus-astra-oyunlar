@@ -1,0 +1,8 @@
+// Kum yığını, saplanmış kürek, tahta el altlığı
+import { Y, zar, PI, K, tasi, cubuk, esya, silC, TAHTA, D } from './ortak.mjs'; import { gur3 } from '../../agac/cinar.js';
+export function uret() { const z = zar(4), P = []; const f = (u, v) => { const a = u * PI * 2, r = v * (1 + .09 * Math.sin(a * 3 + 1) + .05 * Math.sin(a * 5)), x = Math.cos(a) * r * 2.1, zz = Math.sin(a) * r * 1.9, t = Math.max(0, 1 - v), y = 1.42 * (Math.pow(t, 1.12) - .13 * Math.exp(-v * v * 60)) + (.13 * (gur3(x * 1.5, 3, zz * 1.5) - .5) + .045 * (gur3(x * 5, 1, zz * 5) - .5)) * Math.min(1, t * 6); return [x, Math.max(-.01, y), zz]; };
+  P.push(Y.yuzey(f, 56, 24, { malzeme: 'toprak', renk: [.95, .74, .46], tur: 'toprak', enM: 9, boyM: 2.4, damar: [1, 0, 0], kir: { adet: 70 } }));
+  P[0].uv = P[0].uv.map((_, i) => i % 2 ? P[0].konum[(i >> 1) * 3 + 2] : P[0].konum[(i >> 1) * 3]);
+  for (let i = 0; i < 40; i++) { const a = z() * 6.28, r = 1 + z() * .16, p = f(a / 6.2832, 1); P.push(tasi(Y.kure(z.ara(.02, .055), { malzeme: 'kaya', renk: [.55, .48, .38], tur: 'tas', dilim: 6, kir: { adet: 1 } }), [p[0] * r, .012, p[2] * r], [z() * 6, z() * 6, 0], [1.2, .8, 1])); }
+  const S = [cubuk([0, .38, 0], [0, 1.42, 0], .017, { ...TAHTA, renk: [.7, .5, .28], dilim: 8 }), K(.24, .03, .035, [0, 1.43, 0], { ...TAHTA, renk: [.7, .5, .28], pah: .01 }), Y.yuzey((u, v) => [(u - .5) * .25 * (1 - .3 * Math.pow(1 - v, 4)), v * .33 + .05, .03 * Math.cos((u - .5) * 3)], 8, 6, { ...D.firca, kalinlik: .003 })]; P.push(...tasi(S, [.75, .52, .35], [.28, .6, -.32]));
+  return esya('kum_yigini', P, 5200, [silC([0, .2, 0], 1.75, .4), silC([0, .6, 0], 1.1, .45), silC([0, 1.0, 0], .5, .4)], { tur: 'toprak', kirik: 120 }); }

@@ -1,0 +1,6 @@
+// Direk: taş kaide, beyaz boyalı gönder, ip, uzun kırmızı flama (yazısız, işaretsiz)
+import { Y, PI, TAS, D, HALAT, boyaM, K, tasi, cubuk, esya, silC, kutuC } from './ortak.mjs';
+export function uret() { const H = 9.2, P = [K(1.1, .22, 1.1, [0, .11, 0], { ...TAS, pah: .02 }), K(.8, .3, .8, [0, .37, 0], { ...TAS, pah: .025 }), tasi(Y.torna([[0, 0], [.17, 0], [.175, .03], [.12, .07], [.085, .16], [.08, .3]], { ...D.dokum, dilim: 22 }), [0, .52, 0])], M = boyaM([.75, .74, .7], { damar: [0, 1, 0] });
+  P.push(tasi(Y.torna([[.066, 0], [.064, 2.5], [.056, 5], [.044, 7.4], [.034, H - .8]], { ...M, dilim: 16, kir: { adet: 14 } }), [0, .7, 0]), tasi(Y.kure(.075, { ...D.pirinc, dilim: 16 }), [0, H, 0])); P.push(Y.boru([[.08, 1.6, 0], [.11, 5, .02], [.05, H - .25, 0]], .006, { ...HALAT, dilim: 4, bolum: 20 }), K(.05, .16, .03, [.085, 1.65, 0], D.pirinc));
+  P.push(Y.yuzey((u, v) => { const g = (1 - u * .97) * .85, x = .05 + u * 3.7; return [x, H - .32 - v * g - .31 * u * .97 - .55 * u * u, .19 * Math.sin(u * 8.5 + v * 1.1) * Math.sqrt(u) + .05 * Math.sin(u * 19 + v * 3)]; }, 30, 4, { malzeme: 'kumas', renk: [.56, .022, .02], tur: 'kumas', enM: 3.1, boyM: .6, damar: [1, 0, 0], kir: { adet: 14 } }));
+  return esya('bayrak_diregi', P, 180, [kutuC([0, .26, 0], [.5, .26, .5]), silC([0, H / 2 + .3, 0], .07, H - .6)], { tur: 'celik' }); }

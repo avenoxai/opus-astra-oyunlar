@@ -1,0 +1,17 @@
+// Küp şeker: 17x17x12 mm, basık yüzlerde kristal pütür, ufalanmış köşe. uret({tohum, ince})
+import { birlestir, sar, zar, gur, fbm, oturt, sarKutu, AY } from './ortak.mjs';
+export function sekerParca(tohum = 1, bol = 22) {
+  const z = zar(tohum), E = [0.0168 + z.ara(-.0004, .0004), 0.0118 + z.ara(-.0003, .0003), 0.0168 + z.ara(-.0004, .0004)], h = E.map(x => x / 2), ad = E.map(x => Math.max(3, Math.round(bol * x / 0.017))), kose = Array.from({ length: 8 }, () => z() ** 3 * 0.0009 + 0.00012), o = z() * 100;
+  const K = [], D = [], har = new Map();
+  const nokta = (i, j, k) => { const an = i + ',' + j + ',' + k; let q = har.get(an); if (q !== undefined) return q; q = K.length / 3; har.set(an, q);
+    let p = [i / ad[0] * 2 - 1, j / ad[1] * 2 - 1, k / ad[2] * 2 - 1].map((x, a) => x * h[a]); const kn = (p[0] > 0 ? 1 : 0) + (p[1] > 0 ? 2 : 0) + (p[2] > 0 ? 4 : 0);
+    const r = 0.00055 + 0.0004 * Math.abs(gur(p[0] * 300 + o, p[1] * 300, p[2] * 300)), ic = p.map((x, a) => Math.min(h[a] - r, Math.max(-h[a] + r, x))), f = p.map((x, a) => x - ic[a]), l = Math.hypot(...f); if (l > 1e-9) p = ic.map((x, a) => x + f[a] / l * r);
+    const kx = p.reduce((s, x, a) => s + (h[a] - Math.abs(x)), 0); const kes = Math.max(0, kose[kn] * 2.4 - kx); p = p.map((x) => x - Math.sign(x) * kes * 0.42); // kopmuş köşe
+    const g = 0.00010 * (z() - 0.5) * 2 + 0.00010 * gur(p[0] * 900 + o, p[1] * 900, p[2] * 900) + 0.00016 * fbm(p[0] * 160 + o, p[1] * 160, p[2] * 160, 2); const kenar = 1 + 0.8 * Math.max(0, 1 - kx / 0.006); const l2 = Math.hypot(...p.map((x, a) => (x / h[a]) ** 5)) || 1; p = p.map((x, a) => x + (x / h[a]) ** 5 / l2 * g * kenar); K.push(...p); return q; };
+  for (let e = 0; e < 3; e++) { const a = (e + 1) % 3, b = (e + 2) % 3; for (const s of [0, 1]) for (let i = 0; i < ad[a]; i++) for (let j = 0; j < ad[b]; j++) { const f = (u, v) => { const c = []; c[e] = s * ad[e]; c[a] = u; c[b] = v; return nokta(...c); }; const q = [f(i, j), f(i + 1, j), f(i + 1, j + 1), f(i, j + 1)]; const t = (i + j) & 1 ? [0, 1, 2, 0, 2, 3] : [0, 1, 3, 1, 2, 3]; for (let k = 0; k < 6; k += 3) s ? D.push(q[t[k]], q[t[k + 1]], q[t[k + 2]]) : D.push(q[t[k]], q[t[k + 2]], q[t[k + 1]]); } }
+  // yarı düz normaller: kristal parıltısı için köşe normali biraz saçılır
+  const n = K.length / 3, N = new Float32Array(n * 3); for (let t = 0; t < D.length; t += 3) { const [a, b, c] = [D[t] * 3, D[t + 1] * 3, D[t + 2] * 3], u = [0, 1, 2].map(k => K[b + k] - K[a + k]), v = [0, 1, 2].map(k => K[c + k] - K[a + k]), x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const i of [a, b, c]) for (let k = 0; k < 3; k++) N[i + k] += x[k]; }
+  const U = new Float32Array(n * 2), R = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) N[i * 3 + k] /= l; U[i * 2] = K[i * 3] + K[i * 3 + 1] * 0.7; U[i * 2 + 1] = K[i * 3 + 2] + K[i * 3 + 1] * 0.7; const c = 0.93 + 0.07 * z(); R.set([c, c * 0.99, c * 0.965], i * 3); }
+  return { malzeme: 'duz', puruz: 0.62, metal: 0, renk: [0.93, 0.925, 0.90], renkK: R, tur: 'tas', damar: [1, 0, 0], kati: true, kir: { adet: 70 }, konum: new Float32Array(K), normal: N, uv: U, dizin: new Uint32Array(D) };
+}
+export function uret({ tohum = 1 } = {}) { const P = oturt([sekerParca(tohum, Math.round(28 * AY.kalite))]); return { ad: 'kup_seker' + (tohum > 1 ? '_' + tohum : ''), parcalar: P, kutle: 0.0045, carpisma: [sarKutu(P)] }; }

@@ -1,0 +1,14 @@
+// Bahçe, gerçek motorda: bütün düzen + canlı katmanı. T=1.5'te canlılar kaçar, T 4'ten sonra geri akar. Görünüm: #sayi (0 batı, 1 doğu, 2 kedi)
+import { motorKur } from '../cekirdek/motor.js'; import { hamPaket } from '../cekirdek/dunya.js'; import { MALZEME } from '../doku/liste.js'; import { dokuKur } from '../doku/doku.js'; import { gokKur } from '../gok/gok.js'; import * as M from '../cekirdek/mat.js'; import * as Y from '../esya/yapi.mjs';
+import '../sehir/golge.js'; import '../cam/glsl.js'; import '../yutma/yutma.js'; import { uret, yerlesim } from '../esya/bahce/index.mjs'; import { canliKatmanKur } from '../esya/bahce/canliKatman.js';
+try {
+  const c = document.getElementById('tuval'), Mo = motorKur(c), G = Mo.G; G.olcAcik = true; Mo.malzemeYaz(MALZEME.map(m => ({ ...m, gecir: { kumas: .5, hasir: .2 }[m.ad] || 0 }))); Mo.boyutla(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio);
+  Mo.uDoku = dokuKur(G, { boyut: 1024 }).uniform; const gok = gokKur(G, { kalite: 1 }), adlar = [...new Set(yerlesim.esyalar.map(e => e.ad))];
+  const ES = adlar.map(uret); Mo.D.paketEkle(hamPaket([...ES, { ad: 'zemin', parcalar: [Y.kutu(60, .1, 60, { malzeme: 'arnavut', pah: .01 })] }])); Mo.D.nesne('zemin', { konum: [18, -.1, 0], donme: [0, 0, 0, 1] });
+  for (const e of yerlesim.esyalar) Mo.D.nesne(e.ad, { konum: e.konum, donme: M.qCarp(M.qEksen([0, 1, 0], e.donus), M.qEksen([1, 0, 0], e.yatik || 0)) });
+  const C = canliKatmanKur(G, yerlesim.canlilar.map(k => ({ ...k, kac: k.poz === 'suzul' ? null : { t: 1.5 + (k.tohum % 7) * .05, yon: k.kacYon } }))); C.hazirla(); Mo.katmanlar.push(C);
+  const GOR = [[[2.7, 1.25, .1], [-6, .7, 1.2], 44], [[-7.4, 2.2, 3.2], [4, .9, -1.6], 52], [[-.6, .45, -.15], [-1.35, .2, -.95], 34]][+location.hash.slice(1) || 0], gy = M.birim([-.912, .242, .332]); Mo.poz.odakGuc = 0; let bas = 0, Te = 0; const sh = new Float32Array(36), shYaz = (a) => { for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) sh[i * 4 + k] = a.length === 9 ? a[i][k] : a[i * 3 + k]; return sh; };
+  const kare = (t) => { try { if (!bas) bas = t; const g = (t - bas) / 1000, T = g < 5 ? g : Math.max(0, 10 - g), gi = gok.guncelle({ T, gunes: gy, kamYukseklik: GOR[0][1] + 1.6, piksel: GOR[2] * Math.PI / 180 / Mo.H }); Mo.uGok = gok.uniformlar();
+    Mo.ciz({ T, Te, gercek: g, kam: { goz: GOR[0], hedef: GOR[1], fov: GOR[2] * Math.PI / 180, yakin: .05 }, delik: { k: [0, .85, 0], R: .05 }, golgeR0: .8, aoR: .25, zeminY: 0, gunes: { yon: gy, isik: gi.gunes, gece: gi.gece }, sh: shYaz(gi.sh) }); Te = T;
+    if (Mo.kareNo % 60 === 0) console.warn(Object.entries(G.sureler).map(([k, v]) => k + ':' + v.en_az.toFixed(2)).join(' ') + ' üçgen ' + (Mo.D.ucgen | 0)); window.durum = { cap_m: .1, yutulan: 0 }; window.hazir = true; requestAnimationFrame(kare); } catch (e) { console.error(e.stack || e); window.hazir = true; } }; requestAnimationFrame(kare);
+} catch (e) { console.error(e.stack || e); window.hazir = true; }

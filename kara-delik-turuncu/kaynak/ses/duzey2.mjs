@@ -1,0 +1,5 @@
+// ayarla2.py için: büyük olaylar, canlılar ve tınk (düzeysiz ham sesler)
+import { ham, wav } from './cevrimdisi.mjs'; import fs from 'node:fs';
+const k = 'deneme/gecici/ses/yeni'; fs.mkdirSync(k, { recursive: true }); const L = [];
+for (const [tur, tip, boy, s] of [['cam', 'konma', .1, .8], ['bina', 'kirik', 8, .9], ['bina', 'kirik', 20, .9], ['bina', 'kirik', 65, 1], ['kopru', 'kirik', 300, 1], ['kedi', 'darbe', .4, .9], ['kedi', 'titre', .4, .8], ['guvercin', 'darbe', .3, .8], ['marti', 'darbe', .4, .8], ['duduk', 'darbe', 40, .8], ['korna', 'darbe', 4, .8], ['can', 'darbe', 6, .8], ['ayyuzu', 'kirik', 3000, 1], ['son', 'darbe', 1, 1], ['aygel', 'darbe', 1000, .8], ['ayyuzu', 'darbe', 1000, .8]]) { const t0 = performance.now(), r = ham({ tur, tip, boy, siddet: s, duzeysiz: 1 }, tip === 'titre' ? 2 : 0), ad = `${tur}-${tip}-${boy}`; wav(`${k}/${ad}.wav`, r.L, r.R); L.push({ ad, ms: +((performance.now() - t0) / r.sure).toFixed(1) }); }
+fs.writeFileSync(k + '/liste.json', JSON.stringify(L));

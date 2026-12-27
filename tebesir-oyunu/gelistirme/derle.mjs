@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+// Kullanım: node gelistirme/derle.mjs <giris.js> <cikti.html> [--kucult]
+import * as esbuild from 'esbuild'; import fs from 'node:fs'; import path from 'node:path';
+const [giris, cikti] = process.argv.slice(2), kucult = process.argv.includes('--kucult');
+const yukleyici = { '.bin': 'binary', '.webp': 'binary', '.jpg': 'binary', '.png': 'binary', '.m4a': 'binary', '.mp3': 'binary', '.glb': 'binary', '.glsl': 'text', '.json': 'json' };
+// 'isci:<dosya>': dosyayı kendi başına çalışan bir iş parçacığı metnine derler (içe aktarınca metin gelir)
+const isci = { name: 'isci', setup(b) { b.onResolve({ filter: /^isci:/ }, q => ({ path: path.resolve(q.resolveDir, q.path.slice(5)), namespace: 'isci' })); b.onLoad({ filter: /.*/, namespace: 'isci' }, async q => { const y = await esbuild.build({ entryPoints: [q.path], bundle: true, write: false, format: 'iife', target: 'es2022', loader: yukleyici, minify: true, legalComments: 'none', logLevel: 'silent', nodePaths: [path.resolve(import.meta.dirname, 'node_modules')], define: { 'process.env.NODE_ENV': '"production"', 'process.env.TEB_DIL': '"tr"' } }); return { contents: y.outputFiles[0].text, loader: 'text' }; }); } };
+const s = await esbuild.build({ entryPoints: [path.resolve(giris)], plugins: [isci], bundle: true, write: false, format: 'iife', target: 'es2022', loader: yukleyici, minify: kucult, legalComments: 'none', logLevel: 'silent', nodePaths: [path.resolve(import.meta.dirname, 'node_modules')], define: { 'process.env.NODE_ENV': '"production"', 'process.env.TEB_DIL': '"tr"' } })
+  .catch(e => { console.error('DERLEME HATASI\n' + (e.errors || []).map(x => `${x.location?.file}:${x.location?.line} ${x.text}`).join('\n')); process.exit(2); });
+const js = s.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+const kalipYol = path.join(path.dirname(path.resolve(giris)), 'kalip.html');
+const kalip = fs.existsSync(kalipYol) ? fs.readFileSync(kalipYol, 'utf8') : `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tebeşir</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}</style></head><body><canvas id="tuval"></canvas><script>/*KOD*/</script></body></html>`;
+const LISANS = `<!--
+Bu oyunun içinde: three.js, Copyright (c) 2010-2026 three.js authors. Tebeşir filminin kaynak kodu, Copyright (c) 2026 Avenox. İkisi de MIT lisanslı:
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-->`;
+const html = kalip.replace('<!doctype html>', '<!doctype html>\n' + LISANS + '\n').split('/*KOD*/').join('\u0000').replace('\u0000', () => js); fs.mkdirSync(path.dirname(path.resolve(cikti)), { recursive: true }); fs.writeFileSync(cikti, html); console.log(`${cikti} ${(html.length / 1e6).toFixed(1)} MB`);

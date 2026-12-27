@@ -1,0 +1,4 @@
+// Örtü benzetimini koşup ortu_veri.mjs yazar: node kaynak/esya/masa/ortu_pisir.mjs
+import fs from 'node:fs'; const Y = new URL('./ortu_veri.mjs', import.meta.url); if (!fs.existsSync(Y)) fs.writeFileSync(Y, "export const VERI = '';\n");
+const { benzet } = await import('./ortu.mjs'); const t = performance.now(), P = benzet(), d = Int16Array.from(P, (x, i) => Math.round((x - (i % 3 === 1 ? 0.5 : 0)) * 40000)); let a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; P.forEach((x, i) => { a[i % 3] = Math.min(a[i % 3], x); b[i % 3] = Math.max(b[i % 3], x); });
+fs.writeFileSync(Y, "// ortu_pisir.mjs çıktısı: köşe konumları (Int16, 25 mikron)\nexport const VERI = '" + Buffer.from(d.buffer).toString('base64') + "';\n"); console.log('örtü', (performance.now() - t).toFixed(0) + ' ms', a.map(x => x.toFixed(3)), b.map(x => x.toFixed(3)));

@@ -1,0 +1,5 @@
+// Fotoğraf denemesi: aynı oyunu verilen yer, boy ve yönlere koyup kare aldırır. Liste: deneme/yokla/foto.json (derlerken gömülür)
+import L from '../../deneme/yokla/foto.json'; window.KURU = true; window.OLC = true; import '../oyun/ana.js';
+const yazi = document.createElement('div'); yazi.style.cssText = 'position:fixed;left:8px;top:6px;font:14px monospace;color:#fff;text-shadow:0 0 3px #000;z-index:99'; document.body.append(yazi);
+let i = -1, t0 = 0; const kur = () => { const O = window.OYUN; if (!window.hazir || !O) return requestAnimationFrame(kur); if (!t0) t0 = performance.now(); let t = (performance.now() - t0) / 1000, k = 0; while (k < L.length && t > (L[k].sure || 1.5)) { t -= L[k].sure || 1.5; k++; }
+  if (k !== i && k < L.length) { i = k; const o = L[k]; if (!o.devam) { O.S.atla(o.x, o.z, o.R); O.oynat(!!o.oyna); Object.assign(O.C, { yon: o.yon, yonHiz: 0, R: o.R, bak: null, sik: 1, zoom: o.zoom || 1 }); O.Mo.goz.ilk = true; O.Mo.ilk = true; } yazi.textContent = k + ' R=' + o.R + ' (' + o.x + ', ' + o.z + ') yön ' + o.yon + ' ' + (o.ad || ''); if (o.js) (0, eval)(o.js); } requestAnimationFrame(kur); }; kur();

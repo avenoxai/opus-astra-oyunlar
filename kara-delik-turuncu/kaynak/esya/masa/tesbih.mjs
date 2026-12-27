@@ -1,0 +1,19 @@
+// Tesbih: 33 kehribar tane, iki durak, imame, ipek püskül. Masaya bırakılmış gevşek halka.
+import * as THREE from 'three'; import { dondur, donustur, birlestir, boru, yuvarla, ny, dkutu, zar, dsil, supur, daire } from './ortak.mjs';
+export function uret() {
+  const z = zar(33), P = [], A = { malzeme: 'duz', tur: 'cam', puruz: 0.10, metal: 0, kir: { adet: 5 } }, GU = { malzeme: 'pirinc', renk: [0.95, 0.95, 0.95], puruz: 0.25, metal: 1, tur: 'celik', kir: { adet: 2 } }, r = 0.0044;
+  const yol = new THREE.CatmullRomCurve3([[0.050, 0], [0.047, 0.021], [0.030, 0.036], [0.006, 0.034], [-0.016, 0.040], [-0.040, 0.030], [-0.050, 0.006], [-0.038, -0.016], [-0.015, -0.020], [0.006, -0.032], [0.030, -0.029]].map(([a, b]) => new THREE.Vector3(a, 0, b)), true, 'centripetal');
+  const uz = yol.getLength(), n = 36, tane = [], ok = (t) => { const p = yol.getPointAt(((t % 1) + 1) % 1), T = yol.getTangentAt(((t % 1) + 1) % 1); return [[p.x, r, p.z], T]; }; let bn = 0;
+  const olc = uz / 36 / (2 * r); // taneler neredeyse değer
+  const q = (T, e = 0) => { const Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(T.x, e, T.z).normalize()); return [Q.x, Q.y, Q.z, Q.w]; };
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, [p, T] = ok(t); if (i === 0) continue; if (i === 12 || i === 24) { P.push(donustur(dondur(yuvarla([[0, -0.0016], [0.0042, -0.0010, .001], [0.0042, 0.0010, .001], [0, 0.0016]], 0.001, 2), { ...A, renk: [0.50, 0.13, 0.010], dilim: ny(18, 8) }), { konum: p, q: q(T) })); continue; }
+    const k = z.ara(0.8, 1.15), s = Math.min(1.06, olc) * z.ara(0.975, 1.02), prof = Array.from({ length: 11 }, (_, j) => { const a = -Math.PI / 2 + j / 10 * Math.PI; return [Math.max(0.0007, Math.cos(a) * r), Math.sin(a) * r * 1.08]; }); prof.unshift([0, prof[0][1] + 0.0004]); prof.push([0, prof[10][1] - 0.0004]);
+    P.push(donustur(dondur(prof, { ...A, renk: [0.62 * k, 0.20 * k * z.ara(0.85, 1.1), 0.018 * k], dilim: ny(20, 8) }), { konum: [p[0] + z.ara(-.0004, .0004), p[1], p[2] + z.ara(-.0004, .0004)], q: q(T, z.ara(-.08, .08)), olcek: s })); bn++; }
+  // ip
+  P.push(boru(Array.from({ length: 40 }, (_, i) => { const p = ok(i / 40)[0]; return [p[0], p[1], p[2]]; }), 0.0005, { malzeme: 'kumas', renk: [0.25, 0.04, 0.02], tur: 'kumas', kapali: true, dilim: 5, bolum: 120, kir: { adet: 6 } }));
+  // imame + püskül, halkanın +x ucundan dışarı
+  const [b0] = ok(0.5 / n), y = 0.0046, D = (pr, o, k) => P.push(donustur(dondur(yuvarla(pr, 0.001, 3), { dilim: ny(20, 8), ...o }), k)); const yat = [0, 0, -Math.PI / 2];
+  D([[0, 0], [0.0030, 0.0002, .001], [0.0046, 0.0040, .003], [0.0040, 0.0085, .003], [0.0027, 0.0140, .003], [0.0033, 0.0180, .002], [0.0022, 0.0215, .001], [0, 0.0220]], { ...A, renk: [0.60, 0.18, 0.015] }, { konum: [b0[0] + 0.0015, y, b0[2]], donme: yat }); D([[0, 0], [0.0030, 0, .0006], [0.0038, 0.0015, .001], [0.0028, 0.0030, .0006], [0.0034, 0.0060, .001], [0.0026, 0.0078, .0006], [0, 0.0080]], GU, { konum: [b0[0] + 0.0235, y - 0.0008, b0[2]], donme: yat });
+  const T = [], x0 = b0[0] + 0.030; for (let i = 0; i < 64; i++) { const a = z() * 6.283, rr = Math.sqrt(z()) * 0.0024, L = z.ara(0.040, 0.050), yel = z.ara(-1, 1); T.push(boru([[x0, y - 0.0008 + Math.sin(a) * rr, b0[2] + Math.cos(a) * rr], [x0 + L * 0.3, 0.0030 + Math.sin(a) * rr, b0[2] + Math.cos(a) * rr * 1.5 + yel * 0.0022], [x0 + L * 0.65, 0.0010 + Math.abs(Math.sin(a)) * rr * 0.7, b0[2] + yel * 0.0062 + 0.003], [x0 + L, 0.0006 + Math.abs(Math.sin(a)) * rr * 0.4, b0[2] + yel * 0.0088 + z.ara(-.002, .002) + 0.008]], 0.00034, { malzeme: 'kumas', renk: [0.30 * z.ara(.7, 1.2), 0.035, 0.025], tur: 'kumas', dilim: 4, bolum: 9, kir: { adet: 1 } })); } P.push(birlestir(T, { kir: { adet: 10 } }));
+  return { ad: 'tesbih', parcalar: P, kutle: 0.028, tane: bn, carpisma: [dkutu([0, r, 0.005], [0.054, r, 0.040]), dkutu([0.076, 0.003, 0], [0.022, 0.003, 0.008])] };
+}

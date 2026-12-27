@@ -1,0 +1,13 @@
+{
+  "name": "yildiz-tozu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "derle": "node gelistir/derle.mjs",
+    "girdi": "node gelistir/sonsoz.mjs --buk && node gelistir/sonsoz.mjs --buk --dik",
+    "denetle": "node gelistir/denetle.mjs",
+    "sina": "node --test gelistir/sinama/buk.mjs gelistir/sinama/gok.mjs gelistir/sinama/pencere.mjs gelistir/sinama/oran.mjs && node gelistir/sinama/gosteri.mjs"
+  },
+  "dependencies": { "three": "0.188.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

@@ -1,0 +1,238 @@
+/* Sahne kesilmeden açılan iki perde */
+:root{--bal:#ffda94;--buz:#9de5ff;--gece:#090e21;--kirik:#fff4d9;--ust:max(24px,env(safe-area-inset-top))}
+[hidden]{display:none!important}
+#giris,#sonuc,.golge,.kat{position:fixed;inset:0;pointer-events:none}
+#giris,#sonuc{overflow:hidden;transition:opacity .28s,visibility .28s;opacity:0;visibility:hidden}
+[data-evre="giris"] #giris,[data-evre="zafer"] #sonuc,[data-evre="kayip"] #sonuc{opacity:1;visibility:visible}
+[data-evre="giris"] #giris,[data-evre="giris"] #giris button,[data-evre="zafer"] #sonuc button,[data-evre="kayip"] #sonuc button{pointer-events:auto}
+[data-evre="giris"] :is(#geri,#ses,#saha),[data-evre="kayip"] :is(#geri,#ses,#saha),[data-evre="zafer"] :is(#ses,#saha){display:none}
+[data-evre="zafer"] #geri{z-index:2}
+[data-bitis="zafer"] :is(#kurtar,#neden),[data-bitis="kayip"] #yol{display:none}
+#saha{pointer-events:none}
+#kunye{z-index:2}
+/* Üstte kıyı, altta oyunun kendi masası. Tabağın, buharın ve
+   deliğin üstünde resim yok. Boş katmanlar sahneyi açık bırakır. */
+.kat{background:center / cover no-repeat}
+/* Masaya geçerken resimdeki tekir ile masadaki tekirin yüzleri
+   üst üste binmesin. Amblem ve gölge yumuşakça söner. */
+[data-evre="oyun"] #giris .kat,[data-evre="oyun"] #giris:before{display:none}
+#giris:before{content:"";position:absolute;inset:0 42% 0 0;background:var(--uzak-gorsel,none) left center / cover no-repeat;mask-image:linear-gradient(90deg,black 47%,transparent 83%)}
+#arkaUzak{
+  inset:-4.8vh 0 auto auto;height:45.5vh;width:max(60vw,81vh);
+  background-image:var(--uzak-gorsel,none);background-size:100% 100%;
+  mask-image:linear-gradient(90deg,transparent,black min(7vw,13vh)),
+    radial-gradient(ellipse 52vw 50vh at calc(100% - 35vw) 84vh,transparent 94%,black 99%),
+    linear-gradient(black 92%,transparent 100%);
+  mask-composite:intersect
+}
+#karakter{
+  inset:auto auto 51.4% 58%;width:min(36vw,61vh);aspect-ratio:4/3;transform:translateX(-50%);
+  background-image:var(--karakter-gorseli,none);background-size:contain;
+  filter:drop-shadow(0 3px 2px #39142478) drop-shadow(0 9px 9px #4b130d59)
+}
+/* Gecenin ortasından son çarpışmanın gerçek ışığı geçer. Kazanınca
+   diskin sağ altındaki Dünya'yı da ikinci maskeyle kıyının arkasına al. */
+#arkaYakin{
+  background-image:var(--yakin-gorsel,none);background-position:center 72%;
+  --gokyuzu:radial-gradient(ellipse 41vh 35vh at 71.1% 37%,transparent 56%,black 98%);
+  mask-image:var(--gokyuzu)
+}
+@media(orientation:landscape){
+  [data-bitis="zafer"] #arkaYakin{
+    mask-image:var(--gokyuzu),linear-gradient(154deg,transparent 59%,black 62%);
+    mask-size:100% 100%,100vh 100vh;mask-position:center,calc(71.1vw - 50vh) -13vh;mask-repeat:no-repeat
+  }
+}
+.golge{background:linear-gradient(90deg,#080c1af5 0%,#100f21e6 15%,#171328d6 32%,#0e112024 52%,transparent 66%),linear-gradient(0deg,#0a0a1c99,transparent 21%,transparent 82%,#12102455)}
+.gok{position:absolute;inset:0 auto 0 0;width:45vw;height:100%;opacity:.82}
+#imza,#karne{position:absolute;left:24%;top:49%;transform:translate(-50%,-50%);width:min(39vw,74vh,760px);text-align:center;display:flex;flex-direction:column;align-items:center}
+h1{width:100%;margin-bottom:clamp(26px,5.9vh,79px)}
+#logo{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 3px 0 #9a573c) drop-shadow(0 8px 14px #110918bd)}
+.satir{display:flex;align-items:center;justify-content:center;color:var(--bal);font:700 clamp(13px,1.21vw,26px)/1.2 'Avenir Next',system-ui,sans-serif;text-transform:uppercase;letter-spacing:.5em;padding-left:.5em;gap:1em;text-shadow:0 1px 9px #2a0d13}
+.satir:before,.satir:after{content:"";height:1px;width:2.45em;max-width:14%;background:linear-gradient(90deg,transparent,currentColor)}
+.satir:after{transform:rotate(180deg);margin-left:-.5em}
+h1 .satir{margin-top:.2em}
+.eylem{font-size:clamp(17px,1.38vw,29px);font-weight:680;letter-spacing:-.024em;gap:.6em;width:11.45em;height:3.04em;position:relative;backdrop-filter:none;transition:transform .22s,box-shadow .22s,filter .22s}
+.eylem:focus-visible,#ses:focus-visible,#geri:focus-visible{outline:3px solid #fff6d4;outline-offset:6px}
+.eylem svg{width:1.11em;height:1.11em;stroke-width:2.15}
+#oyna{width:9.64em}
+#oyna svg{height:.86em;width:.86em}
+.altin,.altin:hover,.altin:active{color:#2e1920;border:1px solid #ffeba7;background:linear-gradient(178deg,#ffeab3,#ffd187 43%,#ffb55d 100%);box-shadow:inset 0 2px 3px #fff7d1cc,0 3px 0 #b96232,0 8px 20px #190a1c69,0 3px 37px #ff9a3c35}
+.altin:before{content:"";position:absolute;inset:-6px;border-radius:inherit;border:1px solid #ffdb9373}
+@media(hover:hover){
+  .eylem:hover{filter:brightness(1.09);transform:translateY(-2px) scale(1.035)}
+}
+.eylem:active{transform:translateY(2px) scale(.98)}
+#sonuc .golge{background:linear-gradient(90deg,#080e1afc,#0b1226dc 28%,#0a112358 50%,transparent 73%),linear-gradient(0deg,#071127aa,transparent 22%)}
+#sonuc.yeniden .golge{background:#090e1c}
+/* Başlangıçtaki tekir, Ay kabuğunun içinden skoruna bakıyor. */
+#ayTekiri{
+  display:none;position:absolute;top:13.4%;left:26%;width:min(21vh,242px);aspect-ratio:1;
+  transform:translate(-50%,-50%);background:radial-gradient(closest-side,#fe9c34c7,transparent);
+  filter:drop-shadow(0 0 11px #ff87353d)
+}
+#ayTekiri svg{width:100%;height:100%;overflow:visible;stroke:none}
+#ayTekiri:after{
+  content:"";position:absolute;left:-16%;top:3%;width:113%;aspect-ratio:4/3;
+  background:var(--karakter-gorseli,none) center / contain no-repeat;
+  filter:drop-shadow(0 3px 3px #33111dc9) drop-shadow(0 -2px 6px #ffbf55a1)
+}
+[data-bitis="zafer"] #ayTekiri{display:block}
+[data-evre="zafer"] #ayTekiri{animation:dogus .62s cubic-bezier(.21,.8,.29,1) both}
+@keyframes dogus{from{opacity:0;transform:translate(-50%,-36%) rotate(-11deg)}to{opacity:1;transform:translate(-50%,-50%)}}
+@media(orientation:landscape) and (max-height:700px){
+  #ayTekiri{width:18vh;top:11.2%}
+}
+@media(orientation:landscape) and (max-height:590px){
+  #ayTekiri{width:23vh;top:13%;left:86%}
+}
+@media(orientation:portrait){
+  #ayTekiri{width:min(29vw,15vh);top:9%;left:76%}
+}
+#karne{--sol:26vw;--aralik:1.93em;width:min(43vw,68vh,740px);left:var(--sol);color:var(--kirik);font-size:clamp(14px,min(1.18vw,2.3vh),26px)}
+#hukum{font-size:.85em;letter-spacing:.34em;color:var(--bal);padding-left:.34em}
+#baslik{font:500 min(4.55em,9vw)/1.04 Georgia,'Times New Roman',serif;letter-spacing:-.056em;margin:.15em 0 .2em;text-shadow:0 3px 18px #0004}
+#neden,#yol{font-weight:530;line-height:1.45}
+#neden{display:flex;gap:1.6em;position:relative}
+#neden:before{content:"";position:absolute;left:50%;top:15%;height:70%;border-left:1px solid #e8f1ff66}
+.sen{color:var(--bal)}
+.rakip,[data-bitis="kayip"] #hukum{color:var(--buz)}
+#neden b{font-weight:680}
+#yol{color:#ede4d6}
+#ayPuani{color:var(--bal);margin-left:1em;padding-left:1em;border-left:1px solid #e8f1ff66}
+#ipucu.karar{bottom:auto;top:calc(var(--ust) + 61px);background:#0a1022c9}
+#rakamlar{position:relative;display:flex;align-items:center;justify-content:space-around;width:88%;text-align:center;margin:var(--aralik) 0 2.28em;padding:1em 0 1.25em;border-block:1px solid #fce6bb59}
+/* Ölçüler ondalık basamaklarla genişleyince tekir sola çekilir.
+   Pati, skor çizgisinde kalır. */
+#pati{
+  position:absolute;pointer-events:none;right:100%;top:calc(100% + var(--aralik));
+  width:clamp(0px,var(--sol) - 50%,7.2em);aspect-ratio:4/3;
+  transform:translate(-10%,-70%);background:var(--karakter-gorseli,none) center / contain no-repeat;
+  filter:saturate(.77) drop-shadow(0 -2px 5px #73c5ff49)
+}
+@media(orientation:portrait),(max-height:700px),(max-width:1160px){
+  #pati{width:clamp(0px,var(--sol) - 50%,4.6em);transform:translate(10%,-70%)}
+}
+@media(orientation:landscape) and (max-height:590px){
+  #pati{width:clamp(0px,var(--sol) - 50%,3.6em)}
+  [data-bitis="kayip"] #rakamlar:before{content:"";position:absolute;right:100%;top:-1px;width:3em;height:1px;background:linear-gradient(90deg,transparent,#fce6bb59)}
+}
+#rakamlar div{flex:1;position:relative;text-transform:uppercase;letter-spacing:.15em;font-size:.76em;color:#e1e6ef;font-weight:630}
+#rakamlar div+div{border-left:1px solid #fce6bb59}
+#rakamlar strong{display:block;font-size:2.33em;line-height:1.29;font-variant-numeric:tabular-nums;color:var(--kirik);font-weight:610;letter-spacing:-.025em}
+#rakamlar #sonSkor{color:var(--bal)}
+#rekor{position:absolute;left:50%;top:99%;transform:translateX(-50%);font-size:.78em;letter-spacing:.11em;white-space:nowrap;color:var(--bal)}
+#secenek{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1.23em}
+#secenek button{font-size:1.06em;height:3em}
+[data-bitis="kayip"] #tekrar{box-shadow:none;border:1px solid #fff3dd75;color:#fff2dc;background:#16203877;font-weight:580}
+[data-bitis="kayip"] #tekrar:before{display:none}
+[data-bitis="kayip"] #tekrar:hover{background:#36405d88}
+[data-evre="oyun"] #saha{animation:belir .31s both}
+[data-evre="kayip"] #karne,[data-evre="zafer"] #karne{animation:yuksel .53s cubic-bezier(.2,.76,.32,1) both}
+@keyframes belir{from{opacity:0}to{opacity:1}}
+@keyframes yuksel{from{opacity:0;transform:translate(-50%,calc(-50% + 22px))}to{opacity:1;transform:translate(-50%,-50%)}}
+
+/* Oyun sırasında puan, kazanç ve iki çap */
+#skor{display:flex;flex-direction:column;align-items:flex-end;position:fixed;right:max(92px,calc(env(safe-area-inset-right) + 62px));top:var(--ust);text-shadow:0 1px 5px #130b22,0 1px 13px #10091d}
+#skor:before{content:"";position:absolute;top:-32px;right:-112px;width:390px;height:175px;background:radial-gradient(ellipse at right top,#131225ac,transparent 72%);z-index:-1}
+#puanlik{display:flex;align-items:center;gap:6px;line-height:1.12;transform-origin:right center}
+#puanlik svg{color:#ffcf78;width:24px;height:24px;filter:drop-shadow(0 0 6px #fc9631ad)}
+#puan{font-size:29px;font-weight:650;letter-spacing:-.036em;font-variant-numeric:tabular-nums}
+#puanlik span{color:#ffe1a4;font-weight:660;font-size:15px;align-self:baseline;margin-top:9px}
+#kazanc{white-space:nowrap;display:flex;gap:.42em;align-items:baseline;line-height:1.3;font-size:14px;margin-top:3px;font-weight:570}
+#artis{color:var(--bal);font-variant-numeric:tabular-nums}
+#es{position:fixed;top:var(--ust);left:50%;transform:translateX(-50%);width:19em;padding:.7em 1.24em .64em;opacity:0;background:linear-gradient(110deg,#120e20e0,#0a1224de);color:#fff7e9;border:1px solid #fff7e335;border-radius:1.07em;font-size:clamp(14px,.84vw,18px);text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 4px #050921}
+#olculer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-weight:620}
+#olculer .sen{text-align:left}
+#olculer .rakip{text-align:right}
+#olculer b{font-size:1.17em;letter-spacing:-.032em}
+#es.hassas{padding-inline:.8em}
+#es.hassas #olculer b{font-size:1em}
+#olculer svg{width:1.55em;height:1.55em;color:#faf0ddaf}
+#es:not(.donuyor) #sonTur,#es.donuyor #yaklasma{display:none}
+#turHalka{stroke:var(--bal);stroke-width:2.35}
+#es.tehlike #turHalka{stroke:#ffa783}
+#oran{height:4px;background:var(--buz);border-radius:3px;overflow:hidden;margin:.39em 0 .44em}
+#pay{height:100%;background:var(--bal);transform-origin:0 50%;border-right:3px solid var(--gece)}
+#uyari{font-size:.91em;line-height:1.25;font-weight:550}
+#es.tehlike{border-color:#ffaf8a99}
+#es.tehlike #uyari{color:#ffc8ad}
+#es.yaris~#yon{top:calc(var(--ust) + 102px)}
+@media(max-width:740px),(pointer:coarse){
+  :root{--ust:max(15px,calc(env(safe-area-inset-top) + 6px))}
+  #skor{right:max(75px,calc(env(safe-area-inset-right) + 64px))}
+  #puanlik{gap:4px}
+  #puanlik svg{width:19px;height:19px}
+  #puan{font-size:22px}
+  #puanlik span{font-size:13px;margin-top:6px}
+  #kazanc{font-size:12px}
+  #es{top:calc(var(--ust) + 54px);font-size:13px}
+  #es.yaris~#yon{top:calc(var(--ust) + 137px)}
+}
+@media(max-aspect-ratio:1/1){
+  #imza{width:min(67vw,32vh);left:50%;top:auto;bottom:max(6vh,calc(env(safe-area-inset-bottom) + 17px));transform:translateX(-50%)}
+  #giris:before{display:none}
+  #arkaUzak{inset:-2.8vh 0 auto;width:100%;height:35.5vh;background-size:cover;background-position:85% center;mask-image:radial-gradient(ellipse 100vw 20vh at 35% 48vh,transparent 94%,black)}
+  #karakter{width:min(81vw,43vh);bottom:64.1%;left:36.5%}
+  #arkaYakin{background-position:64% top;height:65%;mask-image:radial-gradient(ellipse 28vh 25vh at 50% 36%,transparent 56%,black),linear-gradient(black 81%,transparent);mask-composite:intersect}
+  [data-bitis="zafer"] #arkaYakin{mask-image:radial-gradient(ellipse 27vh 16vh at 50% 36%,transparent 60%,black 92%),linear-gradient(black 81%,transparent)}
+  #giris .golge{background:linear-gradient(0deg,#080b1b 1%,#0a0b1af5 14%,#121020ce 25%,#090c1908 45%,transparent 72%,#100f2159)}
+  .gok{top:54%;width:100%;height:52%;opacity:.57}
+  #logo{filter:drop-shadow(0 2px 0 #9a573c) drop-shadow(0 3px 7px #080512bf)}
+  h1{margin-bottom:clamp(18px,3.37vh,40px)}
+  h1 .satir{font-size:clamp(11px,1.76vh,17px)}
+  #oyna{font-size:clamp(17px,2.46vh,23px);height:2.82em}
+  #sonuc .golge{background:linear-gradient(0deg,#060b1d 1%,#090e21f2 30%,#10152bcf 49%,#060a1d0d 66%,transparent)}
+  #karne{--sol:50vw;--aralik:1.2em;font-size:clamp(13px,min(4.6vw,2.16vh),25px);width:93vw;top:67%}
+  #baslik{font-size:3.65em}
+  #rakamlar{width:min(19.7em,88%);margin-bottom:1.67em;padding:.8em 0 1.12em}
+  #rakamlar strong{font-size:2.1em}
+  #secenek{gap:1.03em}
+  #secenek button{min-height:44px;height:2.9em}
+  #kunye{max-width:62vw}
+  [data-evre="kayip"] #kunye{left:5vw;right:5vw;bottom:max(9px,env(safe-area-inset-bottom));max-width:none;font-size:8px;line-height:1.18;text-align:center}
+}
+@media(orientation:portrait) and (max-height:615px){
+  #karne{top:63%}
+  #secenek{flex-direction:row;gap:.95em}
+  #secenek button{width:min(43vw,11.45em);font-size:13px}
+}
+@media(orientation:landscape) and (max-height:590px){
+  #imza{width:min(39vw,72vh)}
+  h1{margin-bottom:5.6vh}
+  .satir{font-size:12px}
+  #karne{--aralik:.85em;font-size:clamp(11px,3.6vh,16px);top:46%}
+  #baslik{font-size:3.43em}
+  #rakamlar{margin-bottom:1.13em;padding:.52em 0 .85em}
+  #rakamlar strong{font-size:1.91em}
+  #secenek{gap:1.3em;flex-direction:row}
+  #secenek button{width:10em;min-height:39px}
+  [data-bitis="kayip"] #secenek button{font-size:min(1.06em,max(12px,2.22vw))}
+  #es{font-size:12px;top:var(--ust)}
+  #es.yaris~#yon{top:calc(var(--ust) + 79px)}
+  #kunye{font-size:8px;max-width:64vw;line-height:1.18}
+}
+@media(orientation:landscape) and (max-width:600px){
+  #karne{--sol:29vw;font-size:clamp(11px,2.3vw,13px);width:55vw}
+  #secenek{gap:.89em}
+}
+@media(orientation:landscape) and (max-width:685px),(min-width:741px) and (max-width:840px) and (pointer:fine){
+  #es{top:calc(var(--ust) + 62px)}
+  #es.yaris~#yon{top:calc(var(--ust) + 151px)}
+}
+@media(min-width:901px){
+  #kunye{max-width:min(475px,calc(50vw - 90px))}
+}
+@media(max-width:355px){
+  #bilgi{gap:6px;left:9px}
+  #bilgi svg{width:31px;height:31px}
+  #mesafe{font-size:22px}
+  #puan{font-size:20px}
+  #skor{right:64px}
+  #ses{right:11px}
+  #kazanc{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  #saha,#karne,#ayTekiri{animation:none!important}
+  #giris,#sonuc,.eylem{transition:none}
+}
